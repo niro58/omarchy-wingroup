@@ -341,6 +341,74 @@ wg_untidy_desktop() {
   launched_resume "$site" "def-456"
 }
 
+@test "one session recorded twice is opened in one window only" {
+  local shop="$WG_TMP/projects/shop-web"
+  wg_make_dirs "abc-123:$shop"
+  wg_snapshot_from_last_boot "abc-123:$shop:misc" "abc-123:$shop:ads"
+
+  run "$WG_ROOT/bin/wingroup-restore"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"same session already restored"* ]]
+  [[ "$output" == *"restored 1 session(s)"* ]]
+
+  wait_until launched_at_least 1
+  sleep 0.5
+  [ "$(launch_count)" -eq 1 ]
+}
+
+wg_lane_brief() {
+  mkdir -p "$HOME/ci-verdicts/coordinators/lanes"
+  : >"$HOME/ci-verdicts/coordinators/lanes/$1.prompt.md"
+}
+
+@test "a saved lane worktree window is not opened and a normal window still is" {
+  local shop="$WG_TMP/projects/shop-web"
+  local fresh="$shop/.claude/worktrees/lane-fresh" resumed="$shop/.claude/worktrees/lane-resumed"
+  wg_lane_brief lane-fresh
+  wg_lane_brief lane-resumed
+  mkdir -p "$fresh/design" "$resumed" "$shop"
+  wg_snapshot_from_last_boot ":$fresh" "def-456:$resumed" ":$fresh/design" "abc-123:$shop"
+
+  run "$WG_ROOT/bin/wingroup-restore"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skip   $fresh  (lane worktree"* ]]
+  [[ "$output" == *"restored 1 session(s)"* ]]
+
+  wait_until launched_at_least 1
+  sleep 0.5
+  [ "$(launch_count)" -eq 1 ]
+  launched_resume "$shop" "abc-123"
+}
+
+@test "a worktree window that lane revive would not bring back is still opened" {
+  local own="$WG_TMP/projects/shop-web/.claude/worktrees/my-own-idea"
+  local standing="$WG_TMP/projects/shop-web/.claude/worktrees/coord-shop"
+  wg_lane_brief coord-shop
+  mkdir -p "$own" "$standing"
+  wg_snapshot_from_last_boot "abc-123:$own" "def-456:$standing"
+
+  run "$WG_ROOT/bin/wingroup-restore"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"restored 2 session(s)"* ]]
+  wait_until launched_at_least 2
+  launched_resume "$own" "abc-123"
+  launched_resume "$standing" "def-456"
+}
+
+@test "a lane killed in a previous boot is not opened at login either" {
+  local lane="$WG_TMP/projects/shop-web/.claude/worktrees/lane-killed"
+  wg_lane_brief lane-killed
+  mkdir -p "$lane"
+  wg_write_crashed "$WG_BOOT_BEFORE" "dead-1:$lane:misc"
+  wg_snapshot_from_last_boot
+
+  run "$WG_ROOT/bin/wingroup-restore"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skip   $lane  (lane worktree"* ]]
+  sleep 0.5
+  [ "$(launch_count)" -eq 0 ]
+}
+
 # The row with no session id is the one the obvious way of splitting a tab
 # separated line silently loses: tab is IFS whitespace, so `read -r session cwd`
 # collapses the empty first column and slides the directory into the id, and the

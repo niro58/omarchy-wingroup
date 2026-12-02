@@ -41,6 +41,17 @@ source "$WG_LIB_DIR/place.sh"
 # killed restore cannot leave following switched off for the session.
 : "${WG_RESTORE_FLAG:=${XDG_RUNTIME_DIR:-/tmp}/wingroup-restoring}"
 
+: "${WG_LANE_BRIEFS:=$HOME/ci-verdicts/coordinators/lanes}"
+
+wg_restore_lane_worktree() {
+  local cwd="$1" name
+  [[ $cwd == */.claude/worktrees/* ]] || return 1
+  name="${cwd#*/.claude/worktrees/}"
+  name="${name%%/*}"
+  [[ $name != coord-* && $name != website-tester* && $name != video-presenter-engine* ]] || return 1
+  [[ -f $WG_LANE_BRIEFS/$name.prompt.md ]]
+}
+
 wg_restore_dry() {
   local arg
   for arg in ${@+"$@"}; do
@@ -57,12 +68,24 @@ wg_restore_dry() {
 # learned about it, and saying so is better than pretending.
 wg_restore_from_snapshot() {
   local dry="$1" rows="$2" row session cwd count=0
+  local -A seen=()
   [[ -n $rows ]] || { printf '0\n'; return 0; }
   while IFS= read -r row; do
     wg_place_row_split "$row"
     session="$WG_PLACE_SESSION"
     cwd="$WG_PLACE_CWD"
     [[ -n $cwd ]] || continue
+    if wg_restore_lane_worktree "$cwd"; then
+      printf 'skip   %s  (lane worktree: lane.sh revive brings it back)\n' "$cwd"
+      continue
+    fi
+    if [[ -n $session ]]; then
+      if [[ -n ${seen[$session]:-} ]]; then
+        printf 'skip   %s  %s  (same session already restored)\n' "$cwd" "$session"
+        continue
+      fi
+      seen[$session]=1
+    fi
     if [[ ! -d $cwd ]]; then
       printf 'skip   %s  (directory is gone)\n' "$cwd"
       continue
@@ -121,6 +144,10 @@ wg_restore_crashed_rows() {
     ws=""
     [[ $rest == *$'	'* ]] && ws="${rest#*$'	'}"
     [[ -n $cwd ]] || continue
+    if wg_restore_lane_worktree "$cwd"; then
+      printf 'skip   %s  (lane worktree: lane.sh revive brings it back)\n' "$cwd" >&2
+      continue
+    fi
     if [[ -n $session && $snapshot_rows == *"$session"* ]]; then
       printf 'skip   %s  (already coming back from the snapshot)\n' "$cwd" >&2
       continue
