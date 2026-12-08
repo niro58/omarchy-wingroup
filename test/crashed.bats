@@ -41,6 +41,34 @@ wg_crash() {
   )
 }
 
+# A headless lane has no terminal: nothing to restore into, and its harness
+# revives it. What oomd takes in its scope is often only a test run it left
+# behind, so announcing "Claude session lost" there is a false alarm.
+wg_file_kill() {
+  local key="$1" cwd="$2"
+  (
+    set -euo pipefail
+    source "$WG_LIB_DIR/state.sh"
+    source "$WG_LIB_DIR/sessions.sh"
+    wg_sessions_record "$key" "sess-lane" "$cwd" hook
+    wg_crashed_add "${key%#*}" "2026-09-10T11:02:03+02:00"
+  )
+}
+
+@test "a kill in a headless lane's scope is not filed as a lost session" {
+  run wg_file_kill "lane-shop-fix-1796718300.scope#0" "$WG_TMP/shop-web"
+  [ "$status" -eq 1 ]
+  run wingroup crashed
+  [[ "$output" == *"no crashed sessions"* ]]
+}
+
+@test "a lane that has a terminal of its own is still filed" {
+  run wg_file_kill "lane-shop-fix-1796718300.scope#34819" "$WG_TMP/shop-web"
+  [ "$status" -eq 0 ]
+  run wingroup crashed
+  [[ "${lines[0]}" == "1 session(s) killed by systemd-oomd:" ]]
+}
+
 @test "crashed says plainly when nothing has been killed" {
   run wingroup crashed
   [ "$status" -eq 0 ]
