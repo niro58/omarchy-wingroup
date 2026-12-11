@@ -653,6 +653,10 @@ wg_launch_env_init() {
 # most days. Filtering on the map is what keeps this a list of lost Claude
 # sessions rather than a log of everything the machine has ever killed.
 #
+# A headless lane (lane-<name>.scope with no terminal, "#0") is left out: there
+# is no window to put it back into and its harness revives it, and the kill is
+# often only a test run it left behind, announced as a lost Claude session.
+#
 # Returns 1 when the scope is unknown, so a caller can tell "ignored" from
 # "recorded" without re-reading the file.
 wg_crashed_add() {
@@ -702,6 +706,7 @@ wg_crashed_add() {
   done < <(jq -c --arg s "$scope" '
     .sessions | to_entries[]
     | select(.key == $s or (.key | startswith($s + "#")))
+    | select((.key | test("^lane-.*[.]scope#0$")) | not)
     | .value' <<<"$(wg_sessions_read)")
 
   (( filed )) || return 1
