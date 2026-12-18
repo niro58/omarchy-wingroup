@@ -36,6 +36,7 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   property var accounts: []
+  property var others: null
   property string error: ""
   property double fetchedAt: 0
   property double nowMs: Date.now()
@@ -132,10 +133,33 @@ Panel {
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
 
+  // The reader's document for Codex and OpenCode Go into what the two blocks
+  // draw. Codex always has both windows so a missing one draws as "—".
+  function parseOthers(text) {
+    var doc
+    try { doc = JSON.parse(text) } catch (e) { return null }
+    if (!doc || !doc.codex || !doc.go) return null
+    var byLabel = {}
+    var list = doc.codex.windows || []
+    for (var i = 0; i < list.length; i++)
+      byLabel[list[i].label] = list[i].percent === null ? null
+        : { percent: Number(list[i].percent) / 100, resetsAt: String(list[i].resetsAt || "") }
+    return {
+      codex: { state: String(doc.codex.state), fiveHour: byLabel["5-hour"] || null, weekly: byLabel["Weekly"] || null },
+      go: { runs: Number(doc.go.runs) || 0, lastLimitHit: doc.go.lastLimitHit ? String(doc.go.lastLimitHit) : "" }
+    }
+  }
+
+  function clockOf(iso) {
+    var d = new Date(iso)
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2)
+  }
+
   // --- talking to claude-swap -------------------------------------------------
 
   function refresh() {
     if (!lister.running) lister.running = true
+    if (!otherLimits.running) otherLimits.running = true
   }
 
   function switchTo(row) {
@@ -165,6 +189,16 @@ Panel {
       root.accounts = rows
       root.fetchedAt = Date.now()
       root.selected = root.clamp(root.selected, 0, Math.max(0, rows.length - 1))
+    }
+  }
+
+  Process {
+    id: otherLimits
+    command: [Qt.resolvedUrl("other-limits").toString().replace("file://", "")]
+    stdout: StdioCollector { id: otherOut }
+    onExited: function(code) {
+      var parsed = code === 0 ? root.parseOthers(otherOut.text) : null
+      if (parsed !== null) root.others = parsed
     }
   }
 
@@ -225,7 +259,7 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(380))
-    contentHeight: panel.fittedContentHeight(column.implicitHeight, Style.space(640))
+    contentHeight: panel.fittedContentHeight(column.implicitHeight, Style.space(1040))
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -283,6 +317,24 @@ Panel {
               onPicked: { root.selected = index; root.switchTo(modelData) }
             }
           }
+
+          PanelSectionHeader {
+            visible: root.others !== null
+            text: "CODEX"
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+          }
+
+          CodexBlock { visible: root.others !== null; width: column.width }
+
+          PanelSectionHeader {
+            visible: root.others !== null
+            text: "OPENCODE GO"
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+          }
+
+          GoBlock { visible: root.others !== null; width: column.width }
 
           Text {
             textFormat: Text.PlainText
@@ -384,6 +436,73 @@ Panel {
 
       WindowRow { width: parent.width; title: "5-hour"; window: row.account ? row.account.fiveHour : null }
       WindowRow { width: parent.width; title: "Weekly"; window: row.account ? row.account.sevenDay : null }
+    }
+  }
+
+  component BlockName: Text {
+    textFormat: Text.PlainText
+    color: root.foreground
+    font.family: root.fontFamily
+    font.pixelSize: Style.font.body
+  }
+
+  component CodexBlock: Column {
+    readonly property var codex: root.others ? root.others.codex : null
+    readonly property bool hasWindows: !!codex && codex.state === "ok"
+    spacing: Style.space(6)
+    leftPadding: Style.space(8)
+    rightPadding: Style.space(8)
+
+    BlockName { text: "Codex" }
+
+    Text {
+      visible: !hasWindows
+      textFormat: Text.PlainText
+      text: codex && codex.state === "signed-out" ? "Not signed in" : "No reading yet"
+      color: root.dim
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.caption
+    }
+
+    WindowRow { visible: hasWindows; width: parent.width - Style.space(16); title: "5-hour"; window: hasWindows ? codex.fiveHour : null }
+    WindowRow { visible: hasWindows; width: parent.width - Style.space(16); title: "Weekly"; window: hasWindows ? codex.weekly : null }
+  }
+
+  component GoBlock: Column {
+    readonly property var go: root.others ? root.others.go : null
+    spacing: Style.space(6)
+    leftPadding: Style.space(8)
+    rightPadding: Style.space(8)
+
+    BlockName { text: "OpenCode Go" }
+
+    FigureRow { width: parent.width - Style.space(16); caption: "Runs, last 24 h"; value: go ? String(go.runs) : "" }
+    FigureRow { width: parent.width - Style.space(16); caption: "Last limit hit"; value: go && go.lastLimitHit !== "" ? root.clockOf(go.lastLimitHit) : "none" }
+  }
+
+  component FigureRow: Item {
+    property string caption: ""
+    property string value: ""
+    implicitHeight: Math.max(cap.implicitHeight, val.implicitHeight)
+
+    Text {
+      id: cap
+      textFormat: Text.PlainText
+      text: parent.caption
+      color: root.dim
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.caption
+      anchors.left: parent.left
+    }
+
+    Text {
+      id: val
+      textFormat: Text.PlainText
+      text: parent.value
+      color: root.foreground
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.caption
+      anchors.right: parent.right
     }
   }
 
