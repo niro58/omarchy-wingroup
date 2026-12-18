@@ -57,7 +57,7 @@ wg_accounts_harness() {
   local expr="$1" out="$WG_TMP/harness.qml" fn
   {
     printf 'import QtQuick\n\nItem {\n'
-    for fn in parseAccounts resetMs formatDuration binding alarming staleMs clamp; do
+    for fn in parseAccounts resetMs formatDuration binding alarming staleMs clamp parseOthers clockOf; do
       wg_accounts_function "$fn"
     done
     # try/catch because an expression that throws never reaches Qt.exit, and
@@ -181,5 +181,28 @@ READ_AT="Date.parse('2026-10-01T12:53:09Z')"
 
 @test "a row that does not say when it was read is never called stale" {
   run_expr "staleMs(parseAccounts('$(js "$STALE")')[2], $READ_AT + 999 * 60000) === 0 ? 7 : 3"
+  [ "$status" -eq 7 ]
+}
+
+OTHERS='{"codex":{"state":"ok","windows":[{"label":"Weekly","percent":25.0,"resetsAt":"2099-01-01T00:00:00Z"}]},"go":{"runs":28,"lastLimitHit":null}}'
+
+@test "Codex with only its weekly window has no five-hour reading and a quarter of the week used" {
+  run_expr "(function (o) { return (o.codex.fiveHour === null && Math.round(o.codex.weekly.percent * 100) === 25) ? 7 : 3 })(parseOthers('$OTHERS'))"
+  [ "$status" -eq 7 ]
+}
+
+@test "OpenCode Go runs come through and no limit hit reads as empty" {
+  run_expr "(function (o) { return (o.go.runs === 28 && o.go.lastLimitHit === '') ? 7 : 3 })(parseOthers('$OTHERS'))"
+  [ "$status" -eq 7 ]
+}
+
+@test "a Codex window that has reset since its reading has no percent" {
+  local doc='{"codex":{"state":"ok","windows":[{"label":"5-hour","percent":null,"resetsAt":""}]},"go":{"runs":0,"lastLimitHit":null}}'
+  run_expr "parseOthers('$doc').codex.fiveHour === null ? 7 : 3"
+  [ "$status" -eq 7 ]
+}
+
+@test "output that is not the limits reader's document is refused" {
+  run_expr "parseOthers('not json') === null ? 7 : 3"
   [ "$status" -eq 7 ]
 }

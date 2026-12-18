@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+import datetime as dt
+import glob
+import json
+import os
+import time
+
+HOME = os.path.expanduser("~")
+CODEX_HOME = os.environ.get("WG_CODEX_HOME", HOME + "/.codex")
+MODEL_RUNS = os.environ.get("WG_MODEL_RUNS", HOME + "/ci-verdicts/coordinators/state/model-runs.jsonl")
+FILES_READ = 5
+TAIL_BYTES = 262144
+WINDOWS = {300: "5-hour", 10080: "Weekly"}
+
+
+def loads(text):
+  try:
+    return json.loads(text)
+  except ValueError:
+    return None
+
+
+def parse_iso(text):
+  try:
+    return dt.datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
+  except ValueError:
+    return None
+
+
+def iso(epoch):
+  return dt.datetime.fromtimestamp(epoch, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def window(win):
+  used, minutes, resets = win.get("used_percent"), win.get("window_minutes"), win.get("resets_at")
+  if not all(isinstance(x, (int, float)) for x in (used, minutes, resets)):
+    return None
+  label = WINDOWS.get(minutes, "%g-minute" % minutes)
+  if resets <= time.time():
+    return {"label": label, "percent": None, "resetsAt": ""}
+  return {"label": label, "percent": used, "resetsAt": iso(resets)}
+
+
+def codex():
+  if not os.path.isfile(CODEX_HOME + "/auth.json"):
+    return {"state": "signed-out", "windows": []}
+  paths = sorted(glob.glob(CODEX_HOME + "/sessions/*/*/*/rollout-*.jsonl"), reverse=True)[:FILES_READ]
+  for path in paths:
+    try:
+      with open(path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        f.seek(max(0, f.tell() - TAIL_BYTES))
+        lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+      continue
+    for line in reversed(lines):
+      if '"rate_limits"' not in line:
+        continue
+      limits = ((loads(line) or {}).get("payload") or {}).get("rate_limits")
+      if not isinstance(limits, dict):
+        continue
+      found = [window(limits[k]) for k in ("primary", "secondary") if isinstance(limits.get(k), dict)]
+      found = [w for w in found if w]
+      if found:
+        return {"state": "ok", "windows": found}
+  return {"state": "no-reading", "windows": []}
+
+
+def go():
+  runs, hits = 0, []
+  since = time.time() - 86400
+  try:
+    with open(MODEL_RUNS, errors="replace") as f:
+      for line in f:
+        rec = loads(line)
+        if not isinstance(rec, dict) or not str(rec.get("model", "")).startswith("opencode-go/"):
+          continue
+        at = parse_iso(rec.get("at"))
+        if at is None or at < since:
+          continue
+        runs += 1
+        if rec.get("result") == "limit":
+          hits.append(at)
+  except OSError:
+    pass
+  return {"runs": runs, "lastLimitHit": iso(max(hits)) if hits else None}
+
+
+print(json.dumps({"codex": codex(), "go": go()}))

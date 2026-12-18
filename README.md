@@ -456,6 +456,13 @@ CLAUDE ACCOUNTS
 Click an account — or move to it with the arrow keys and press Enter — to make it
 the live one. `r` refreshes.
 
+Below the accounts the panel also shows **Codex** (its 5-hour and weekly windows,
+read from the newest `rate_limits` line of `~/.codex/sessions`, or "Not signed in" /
+"No reading yet") and **OpenCode Go** (runs in the last 24 hours and the last limit
+hit, counted from the lane runs log; Go publishes no used/left figure, so it has no
+meter). Both come from `shell/wingroup.accounts/other-limits`, a script the panel runs
+with each refresh. `WG_CODEX_HOME` and `WG_MODEL_RUNS` point it elsewhere.
+
 ### Adding more accounts without touching running sessions
 
 A plain `claude auth login` replaces the live login, and on Linux every running
