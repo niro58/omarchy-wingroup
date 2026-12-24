@@ -1022,6 +1022,12 @@ resuming by id where one was recorded and starting a fresh `claude` in the right
 directory where none was. A directory that no longer exists is skipped and said
 so, the way `wingroup crashed --restore` skips one.
 
+Two kinds of window are left closed on purpose, whether they come from the
+snapshot or from the crash list: a lane worktree, which `lane.sh revive` brings
+back, and a `coord-*` worktree whose group has
+`$WG_DISPATCH_PROJECTS/<group>/LIVE`. That flag means the dispatcher runs the
+group, so reopening its long coordinator session would undo the switch.
+
 The record carries the same two things a crash record does, and for the same
 reasons. The directory a session is resumed from is the one it was *started* in,
 not the one the last scan saw it standing in — [The directory a resume is run
@@ -1101,6 +1107,8 @@ All optional; the defaults are what install and the autostart lines use.
 | `WG_RESOLVE_DELAY` | `0.1` | Daemon |
 | `WG_REFRESH_DEBOUNCE_MS` | `150` | Daemon |
 | `WG_FOLLOW_GRACE` | `10` (seconds; `0` disables) | Daemon |
+| `WG_DISPATCH_PROJECTS` | `~/ci-verdicts/coordinators/projects` | Restore — where a group's `LIVE` flag is |
+| `WG_LANE_BRIEFS` | `~/ci-verdicts/coordinators/lanes` | Restore — where a lane's brief marks its worktree |
 | `WG_RESTORE_FLAG` | `$XDG_RUNTIME_DIR/wingroup-restoring` | Daemon, restore |
 | `WG_RESTORE_SCRIPT` | `~/restore-claude.sh` | Restore, install — the fallback when there is no snapshot |
 | `WG_RESTORE_SETTLE` | `5` (seconds) | Restore |
