@@ -42,6 +42,7 @@ source "$WG_LIB_DIR/place.sh"
 : "${WG_RESTORE_FLAG:=${XDG_RUNTIME_DIR:-/tmp}/wingroup-restoring}"
 
 : "${WG_LANE_BRIEFS:=$HOME/ci-verdicts/coordinators/lanes}"
+: "${WG_DISPATCH_PROJECTS:=$HOME/ci-verdicts/coordinators/projects}"
 
 wg_restore_lane_worktree() {
   local cwd="$1" name
@@ -50,6 +51,14 @@ wg_restore_lane_worktree() {
   name="${name%%/*}"
   [[ $name != coord-* && $name != website-tester* && $name != video-presenter-engine* ]] || return 1
   [[ -f $WG_LANE_BRIEFS/$name.prompt.md ]]
+}
+
+wg_restore_switched_off() {
+  local cwd="$1" name
+  [[ $cwd == */.claude/worktrees/coord-* ]] || return 1
+  name="${cwd#*/.claude/worktrees/}"
+  name="${name%%/*}"
+  [[ -f $WG_DISPATCH_PROJECTS/${name%-[0-9a-f][0-9a-f]}/LIVE ]]
 }
 
 wg_restore_dry() {
@@ -77,6 +86,10 @@ wg_restore_from_snapshot() {
     [[ -n $cwd ]] || continue
     if wg_restore_lane_worktree "$cwd"; then
       printf 'skip   %s  (lane worktree: lane.sh revive brings it back)\n' "$cwd"
+      continue
+    fi
+    if wg_restore_switched_off "$cwd"; then
+      printf 'skip   %s  (coordinator is switched off: the dispatcher runs its group)\n' "$cwd"
       continue
     fi
     if [[ -n $session ]]; then
@@ -146,6 +159,10 @@ wg_restore_crashed_rows() {
     [[ -n $cwd ]] || continue
     if wg_restore_lane_worktree "$cwd"; then
       printf 'skip   %s  (lane worktree: lane.sh revive brings it back)\n' "$cwd" >&2
+      continue
+    fi
+    if wg_restore_switched_off "$cwd"; then
+      printf 'skip   %s  (coordinator is switched off: the dispatcher runs its group)\n' "$cwd" >&2
       continue
     fi
     if [[ -n $session && $snapshot_rows == *"$session"* ]]; then
