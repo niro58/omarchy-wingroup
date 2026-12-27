@@ -186,7 +186,7 @@ wg_proc_scope_set() {
   WG_SCOPE=""
   read -r line < "$WG_PROC_DIR/$pid/cgroup" 2>/dev/null || return 0
   line="${line##*/}"
-  [[ $line == *.scope ]] || return 0
+  [[ $line == *.scope || $line == *.service ]] || return 0
   WG_SCOPE="$line"
 }
 

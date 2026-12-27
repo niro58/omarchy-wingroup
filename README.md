@@ -1242,10 +1242,11 @@ a window out from under the group.
   the restore is back to `restore-claude.sh` guessing from file timestamps. See
   [What was open, from a record rather than a
   guess](#what-was-open-from-a-record-rather-than-a-guess).
-- **The scope is the join key, so a terminal outside one is invisible.** A
-  session started from an `ssh` login, from a terminal not launched through
-  uwsm/`xdg-terminal-exec`, or from anything else with no `.scope` in its cgroup
-  path is never recorded and so never reported as crashed.
+- **The unit is the join key, and only a scope is matched to a kill.** A terminal
+  opened without uwsm/`xdg-terminal-exec` (a plain Hyprland `exec`) sits in the
+  compositor's `.service` unit. Its session is recorded and restored after a
+  reboot, but never reported as crashed. Such windows share one unit, so with two
+  or more of them the record holds no workspace or tile for their sessions.
 - **Uninstall reformats `~/.claude/settings.json`.** It is the one file whose
   content, but not whitespace, is restored — see [Uninstall](#uninstall).
 
